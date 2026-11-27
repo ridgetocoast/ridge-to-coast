@@ -1,10 +1,29 @@
 # Ridge to Coast
 
-An interactive web map of the **Appalachian watershed corridor** — from the mountain ridge through the Piedmont and the Atlantic Seaboard Fall Line to the Tidewater and the Atlantic Coast. Covers the geological, ecological, and horticultural character of the eastern United States for gardeners, farmers, arborists, and ecological conservation groups.
+An interactive ecological map of the **eastern US watershed corridor**. It runs from the Appalachian ridge, across the Piedmont and the Atlantic Seaboard Fall Line, down to the Tidewater and the coast. It is built to help residents understand their land and act on it: when to plant, frost risk, which native plants suit their area, and current streamflow.
 
-The map covers the full eastern corridor across **22 states**, from the Blue Ridge highlands and Great Appalachian Valley through the Piedmont, Fall Line, and Atlantic/Gulf Coastal Plains — including **10 ecological regions**, **51 corridor cities**, USDA plant hardiness zones 3b–10a, native plants, and soil profiles from Maine to the Gulf Coast and Great Lakes.
+**22 states · 10 ecological regions · 76 corridor cities · USDA hardiness zones 3b–10a**, plus live frost, observation and streamflow data.
 
-Live at **[ridgetocoast.com](https://ridgetocoast.com)**
+Live at **[ridgetocoast.com](https://ridgetocoast.com)** · API at **`api.ridgetocoast.com`** ([OpenAPI spec](api/openapi.yaml))
+
+---
+
+## Quick start
+
+No `npm install` and no build step. The frontend is plain static files and the tests use Node built-ins.
+
+```bash
+git clone https://github.com/ridgetocoast/ridge-to-coast.git
+cd ridge-to-coast
+
+# Serve the app (it must be served from app/; the site root is app/)
+python3 -m http.server 8000 --directory app
+# → http://localhost:8000
+```
+
+Locally the frontend calls the **preprod** API (`preprod.ridgetocoast.com`). `API_BASE` in [app/map.js](app/map.js) picks the API host from the page hostname, so no config is needed.
+
+Requirements: Node.js 20 or 22 (CI runs both) and, for the E2E suite only, Python 3.12 with [uv](https://docs.astral.sh/uv/).
 
 ---
 
@@ -24,29 +43,30 @@ Live at **[ridgetocoast.com](https://ridgetocoast.com)**
 | **Great Lakes Basin** | Wisconsin, Michigan, northern Illinois/Indiana/Ohio, and western New York — the glacially sculpted basin holding 21% of Earth's surface fresh water. Calcareous Alfisols from limestone drift, lake-effect snowbelts, and the oak savanna–boreal forest transition. |
 | **Interior Lowlands / Ohio Valley** | Central/western Ohio, Indiana, Illinois, Kentucky, and central Tennessee — the Ohio–Tennessee–Cumberland river drainages west of the Appalachian Plateau. Some of the deepest, most fertile Alfisols and Mollisols in North America underlie the Bluegrass horse country, Nashville Basin, and Midwest corn belt. |
 | **Major Rivers** | Invisible interactive layer — click any river for a detail page with drainage basin, fall line crossing, and ecological notes. Covers the James, Roanoke, Rappahannock, Potomac, Susquehanna, Delaware, Hudson, Connecticut, Savannah, Altamaha, Chattahoochee, and more. |
+| **Community gardens** | Optional legend toggle — community and public gardens from OpenStreetMap, served by the `/v1/gardens` Workers endpoint (Overpass proxy, 24 h edge cache). Click for a detail page. |
 | **Seasonal Intelligence Card** | Live growing season data for any location: NWS frost risk, planting window from USDA hardiness zone calendar, recent iNaturalist plant observations, and nearest USGS river gauge flow. |
 | **Detail pages** | Hash-routed pages (`#detail/region/piedmont`, `#detail/zone/7b`, `#detail/river/james`) with full ecological writeups, native plant lists, soil profiles, and city tables. Shareable URLs. |
 | **Hardiness Zones** | USDA Plant Hardiness Zones 3b–10a across 22 states, lazy-loaded and cached. Semi-transparent overlay so region shading remains visible beneath. Zone-code labels (e.g. `7b`) appear on each polygon at zoom ≥ 9. |
-| **City markers** | 51 corridor cities — fall line, Appalachian, Great Lakes, and Ohio Valley — shown as white circles with a pink border. Click for a popup with: river crossed, founding context (head of navigation history), soil type, and hardiness zone. Hover shows city name tooltip. Toggle in the legend. |
+| **City markers** | 76 corridor cities — fall line, Appalachian, Great Lakes, and Ohio Valley — shown as white circles with a pink border. Click for a popup with: river crossed, founding context (head of navigation history), soil type, and hardiness zone. Hover shows city name tooltip. Toggle in the legend. |
 | **Location search** | Bottom search bar — enter a zip code or city name to fly the map to that location. GPS "locate me" button also supported. Results outside the corridor get a contextual note. |
 
 ---
 
-## Stack
+## Architecture
 
-| Layer | Technology |
-|---|---|
-| Map rendering | [Leaflet.js](https://leafletjs.com) 1.9.4 (vendored locally — no CDN) |
-| Base tiles | [CARTO](https://carto.com) `dark_all` (free, no API key) |
-| Fall line / region data | Hand-crafted GeoJSON based on USGS geological surveys |
-| Hardiness zone data | [kgjenkins/ophz](https://github.com/kgjenkins/ophz) (USDA PHZM via PRISM Oregon State), clipped and processed |
-| Geocoding | [Nominatim](https://nominatim.openstreetmap.org) (OpenStreetMap) — free, no API key |
-| Live data | NWS api.weather.gov · iNaturalist API v1 · USGS Water Services |
-| Frontend hosting | [Cloudflare Pages](https://pages.cloudflare.com) — auto-deploys from `app/` on push to `main` |
-| API (P3) | [Cloudflare Workers](https://workers.cloudflare.com) — `api.ridgetocoast.com` (prod) · `preprod.ridgetocoast.com` (preview) · `alpha.ridgetocoast.com` (alpha) — see `workers/` and `app/docs/environments.md` |
-| Unit tests | Node.js built-in test runner (`node:test`) — zero npm dependencies |
-| E2E tests | [Python Playwright](https://playwright.dev/python/) + pytest |
-| CI | GitHub Actions — unit tests (Node 20 + 22) and E2E (Python 3.12 + Chromium) run in parallel |
+| Layer | Technology | Path |
+|---|---|---|
+| Frontend | [Leaflet](https://leafletjs.com) 1.9.4, vendored (no npm, no CDN), plain ES5 + service worker | [app/](app/) |
+| Geo helpers | Pure JS, no DOM or Leaflet dependency; shared with the Workers | [app/lib/geo-data.js](app/lib/geo-data.js), [app/lib/geo-data-core.js](app/lib/geo-data-core.js) |
+| Data | GeoJSON: EPA Level III ecoregions, USDA hardiness zones, watersheds | [app/data/](app/data/) |
+| API | Cloudflare Workers: `/v1/ecoregion`, `/v1/calendar`, `/v1/plants`, `/v1/gardens` | [workers/](workers/), [api/openapi.yaml](api/openapi.yaml) |
+| Hosting | Cloudflare Pages (frontend) + Workers (API) | [wrangler.toml](wrangler.toml) |
+| Infra | Terraform: Cloudflare Pages/DNS/Workers/R2/WAF, GitHub environments and secrets | [infra/terraform/](infra/terraform/) |
+| Base tiles | [CARTO](https://carto.com) `dark_all` (keyless) | — |
+| Geocoding | [Nominatim](https://nominatim.openstreetmap.org) (keyless) | — |
+| Live data | NWS `api.weather.gov` · iNaturalist API v1 · USGS Water Services · OSM Overpass | — |
+
+**Frontend ↔ API status:** the gardens layer calls the Workers API. The ecoregion, calendar and plant data in the UI still come from bundled data in `geo-data.js`, and switching them to the API is the remaining MVP item.
 
 ---
 
@@ -54,76 +74,122 @@ Live at **[ridgetocoast.com](https://ridgetocoast.com)**
 
 ```
 ridge-to-coast/
-├── app/                          # Frontend — Leaflet map (deployed to Cloudflare Pages)
-│   ├── index.html                # App shell, CSP meta header, collapsible legend, search bar
-│   ├── style.css                 # Responsive layout, dark theme, mobile-first
-│   ├── map.js                    # Leaflet init, layer logic, legend toggle, search, live data hydration
-│   ├── lib/
-│   │   ├── geo-data.js           # Pure geographic data and helpers (no Leaflet/DOM dependency)
-│   │   ├── leaflet.js            # Vendored Leaflet 1.9.4
-│   │   └── leaflet.css           # Vendored Leaflet CSS
-│   ├── data/
-│   │   ├── hardiness.geojson     # Processed USDA hardiness zones — 22 states, zones 3b–10a
-│   │   └── regions.geojson       # Region polygons (9 features) — async-loaded by map.js
-│   ├── scripts/
-│   │   ├── process-hardiness.js  # CLI: clips raw ophz GeoJSON to corridor bbox, reduces precision
-│   │   ├── extract-coastline.js  # CLI: extracts outer Atlantic coast from Natural Earth 50m data
-│   │   ├── fetch-epa-ecoregions.js  # CLI: fetches EPA Level III ecoregion data via ArcGIS REST API
-│   │   └── extract-regions.js    # CLI: converts EPA Level III ecoregion GeoJSON → data/regions.geojson
-│   ├── docs/
-│   │   └── superpowers/specs/    # Architectural specs (multi-agent workflow artifacts)
+├── app/                          # Frontend, deployed as-is to Cloudflare Pages
+│   ├── index.html                # App shell, CSP <meta>, legend, search bar
+│   ├── map.js                    # Leaflet init, layers, routing, live-data hydration, API_BASE
+│   ├── style.css                 # Mobile-first dark theme
+│   ├── sw.js                     # Service worker (precache + offline fallback)
+│   ├── manifest.json             # PWA manifest
+│   ├── lib/                      # geo-data(.js|-core.js) + vendored Leaflet
+│   ├── data/                     # regions / hardiness / watersheds GeoJSON, planting-calendar.js
+│   ├── scripts/                  # Data-pipeline CLIs (EPA, hardiness, coastline, watersheds)
+│   ├── docs/environments.md      # Environment and deploy reference
 │   └── tests/
-│       ├── geo.test.js           # 327 unit tests across 39 suites (Node built-in runner, no npm needed)
-│       ├── results/              # TAP output from CI runs
-│       └── e2e/                  # Python Playwright E2E tests
-├── workers/                      # Cloudflare Workers — P3 REST API stubs
-│   ├── index.js                  # Router with CORS headers
-│   ├── ecoregion.js              # /v1/ecoregion handler
-│   ├── calendar.js               # /v1/calendar handler
-│   └── plants.js                 # /v1/plants handler
-├── api/
-│   └── openapi.yaml              # OpenAPI 3.1 spec for api.ridgetocoast.com
-├── infra/
-│   └── terraform/                # Cloudflare Pages, DNS, Workers, R2 (IaC)
-├── .github/
-│   └── workflows/
-│       ├── test.yml              # Unit tests — Node 20 and 22, every push and PR
-│       ├── deploy-pages.yml      # Deploy frontend to Cloudflare Pages on push to main
-│       ├── deploy-workers.yml    # Stage/deploy Workers — prod stages via versions upload, preview/alpha deploy directly
-│       ├── promote-workers.yml   # Manual promote (goes live) or rollback for any environment
-│       └── update-epa-regions.yml  # Manual EPA data fetch — commits updated regions.geojson to main
-├── CLAUDE.md                     # Agent roles, model assignments, project conventions
-└── wrangler.toml                 # Cloudflare Workers deploy config
+│       ├── geo.test.js           # Geo helper unit tests
+│       ├── pipeline.test.js      # Data-pipeline script tests
+│       ├── sw.test.js            # Service-worker precache tests
+│       └── e2e/                  # Python Playwright + pytest
+├── workers/                      # Cloudflare Workers API
+│   ├── index.js                  # Router + CORS
+│   ├── ecoregion.js · calendar.js · plants.js · gardens.js
+│   └── tests/                    # node:test handler tests
+├── api/openapi.yaml              # OpenAPI 3.1 spec
+├── infra/terraform/              # Cloudflare + GitHub IaC (see its README)
+├── scripts/
+│   ├── smoke-api.sh              # Post-deploy smoke test for an API host
+│   └── audit-cloudflare-config.mjs  # Read-only Cloudflare config audit
+├── .github/workflows/            # CI/CD (8 workflows, see below)
+└── wrangler.toml                 # Workers config (production / preview / alpha envs)
 ```
 
 ---
 
-## Running the tests
-
-### Unit tests (Node.js)
-
-No `npm install` needed. Requires Node.js 18+.
+## Testing
 
 ```bash
-node --test app/tests/geo.test.js
+# App unit tests: geo helpers, data pipeline, service worker (379 tests)
+node --test app/tests/*.test.js
+
+# Workers API unit tests (29 tests)
+node --test workers/tests/*.test.js
 ```
 
-**327 tests across 39 suites** — see `app/tests/geo.test.js` for full suite listing.
+Use the glob form. Passing a bare directory fails on Node 22+.
 
-### E2E tests (Python Playwright)
+### E2E (Python Playwright)
 
-Requires Python 3.8+ and internet access to install the browser once.
+One-time setup:
 
 ```bash
-pip install -r app/tests/e2e/requirements.txt
-playwright install chromium
-python -m http.server 8000 &
-python -m pytest app/tests/e2e/ --base-url http://localhost:8000 -v
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r app/tests/e2e/requirements.txt
+.venv/bin/playwright install chromium
+```
+
+Run:
+
+```bash
+python3 -m http.server 8000 --directory app &
+.venv/bin/python -m pytest app/tests/e2e/ --base-url http://localhost:8000 -v
+```
+
+Both `--directory app` and `--base-url` are required. Without them every page load 404s.
+
+### Smoke-test a deployed API
+
+```bash
+./scripts/smoke-api.sh https://api.ridgetocoast.com
 ```
 
 ---
 
-## Hardiness zone data pipeline
+## Environments and deployment
+
+| Env | Frontend | API | Trigger |
+|---|---|---|---|
+| Production | `ridgetocoast.com` | `api.ridgetocoast.com` | Push to `main` → staged → manual promote |
+| Preprod | `*.ridgetocoast.pages.dev` | `preprod.ridgetocoast.com` | Pull request against `main` |
+| Alpha | manual | `alpha.ridgetocoast.com` | `workflow_dispatch` |
+
+**Production API release (blue-green):**
+
+1. A push to `main` runs **Deploy API**, which calls `wrangler versions upload --env production`. The new version is staged but not live.
+2. Verify the change on `preprod.ridgetocoast.com`.
+3. Go to **Actions → Promote / Rollback Workers API → `promote` + `production`**. This makes the version live and runs the smoke checks.
+4. To roll back, run the same workflow with `rollback` + `production`.
+
+Every deploy job `needs:` the full test suite, and every live deploy is followed by `scripts/smoke-api.sh`.
+
+| Workflow | Purpose |
+|---|---|
+| `test.yml` | Unit (Node 20 + 22) and E2E suites. Reusable (`workflow_call`) and used to gate the deploy workflows |
+| `deploy-pages.yml` | Frontend → Cloudflare Pages |
+| `deploy-workers.yml` | Stage production API; deploy alpha |
+| `deploy-workers-preview.yml` | PR preview API (`pull_request_target`, limited to OWNER/MEMBER/COLLABORATOR) |
+| `promote-workers.yml` | Manual promote/rollback |
+| `infra.yml` | Terraform plan (weekly drift gate) and apply |
+| `audit-config.yml` | Weekly read-only Cloudflare config audit |
+| `update-epa-regions.yml` | Manual EPA ecoregion refresh |
+
+See [app/docs/environments.md](app/docs/environments.md) for the environment and deploy reference. Each GitHub Environment exposes one `CLOUDFLARE_API_TOKEN` secret, and Terraform issues and rotates those tokens. See [infra/terraform/README.md](infra/terraform/README.md) for the token model and the first-apply runbook.
+
+---
+
+## Data pipelines
+
+### Region data (EPA Level III ecoregions)
+
+`app/data/regions.geojson` is built from EPA Level III ecoregion boundaries. EPA revises these boundaries about once a decade, so the refresh is **manual**: go to **Actions → "Update EPA Ecoregions" → Run workflow**. To run it locally:
+
+```bash
+node app/scripts/fetch-epa-ecoregions.js
+node app/scripts/extract-regions.js /tmp/us_eco_l3.geojson app/data/regions.geojson
+node --test app/tests/*.test.js
+```
+
+ArcGIS endpoint: `geodata.epa.gov/arcgis/rest/services/ORD/USEPA_Ecoregions_Level_III_and_IV/MapServer/2`
+
+### Hardiness zones
 
 The raw ophz GeoJSON files (~0.1–1.6 MB per state) are not committed. Run the processing script to regenerate `app/data/hardiness.geojson`:
 
@@ -153,28 +219,13 @@ Result: 5125 features, zones 3b–10a, covering the full eastern corridor from M
 
 ---
 
-## Region data pipeline
-
-`app/data/regions.geojson` uses EPA Level III Ecoregion boundaries, updated daily by GitHub Actions.
-
-```bash
-node app/scripts/fetch-epa-ecoregions.js
-node app/scripts/extract-regions.js /tmp/us_eco_l3.geojson app/data/regions.geojson
-node --test app/tests/geo.test.js
-```
-
-**Manual only:** `.github/workflows/update-epa-regions.yml` is triggered via **Actions → "Update EPA Ecoregions" → Run workflow**. EPA ecoregion boundaries change ~once per decade; on-demand is sufficient.
-
-ArcGIS endpoint: `geodata.epa.gov/arcgis/rest/services/ORD/USEPA_Ecoregions_Level_III_and_IV/MapServer/2`
-
----
-
 ## Security
 
-- **Content Security Policy** — enforced via `<meta>` tag in `app/index.html` and Cloudflare Pages `_headers` file. Locks scripts to `'self'`, tiles to CARTO, live data to NWS/iNat/USGS, no eval, no inline scripts.
-- **Vendored Leaflet** — `app/lib/leaflet.js` and `app/lib/leaflet.css` are copied directly from the npm package. No CDN trust required.
-- **No API keys** — CARTO tiles, Nominatim geocoding, NWS, iNaturalist, and USGS Water Services are all free and keyless.
-- **No backend** — fully static frontend; the Workers API (`workers/`) is stub-only pending P3.
+- **Content Security Policy.** A `<meta>` CSP in `app/index.html` restricts scripts to `'self'`, tiles to CARTO, and live-data requests to the NWS, iNaturalist, USGS and API hosts. It blocks `eval` and inline scripts.
+- **No third-party code at runtime.** Leaflet is vendored in `app/lib/` and all assets are served from the same origin.
+- **No API keys.** Every upstream data source is free and keyless.
+- **Hardened release path.** Deploys are gated on tests and followed by smoke checks. CI tokens are scoped per environment, PR previews are limited to trusted authors, and a weekly config audit runs.
+- **Free-plan edge security (pending Terraform apply):** [infra/terraform/waf.tf](infra/terraform/waf.tf) defines Free-plan edge rules — pinning Bot Fight Mode off (`fight_mode = false`), adding a Free API rate-limiting rule (30 req/10s) and two method/scanner guard rules, while preserving Cloudflare's Free CVE Managed Ruleset.
 
 ---
 
@@ -197,22 +248,30 @@ The fall line path is **approximate**, derived from published USGS geological ma
 
 ---
 
+## Contributing
+
+- **Zero npm.** Don't add `package.json` or `node_modules`; use Node built-ins only.
+- **Tests first.** Add a unit test for a new geo helper in `app/tests/geo.test.js` before wiring the helper into `map.js`.
+- `haversineKm([lon, lat], [lon, lat])` takes **longitude first** (GeoJSON order).
+- Use `API_BASE` for every Workers API call. Never hardcode `api.ridgetocoast.com`.
+- Write one logical change per commit, with an imperative commit message.
+- Issues and PRs live on [`ridgetocoast/ridge-to-coast`](https://github.com/ridgetocoast/ridge-to-coast/issues).
+
+---
+
 ## Roadmap
 
-- [x] Fall line corridor — Peekskill NY to Columbus GA
-- [x] Location search (zip code / city) with Nominatim geocoding
-- [x] Hardiness zone overlay with 5-fact popup cards
-- [x] Expand hardiness zone data to 22 states (zones 3b–10a)
-- [x] 51 corridor city markers across all 9 regions
-- [x] Native plant recommendations by ecoregion
-- [x] Soil type detail in region popups
-- [x] Major rivers interactive layer with detail pages
-- [x] Hash-routed detail pages with shareable URLs
-- [x] Great Lakes Basin and Interior Lowlands / Ohio Valley regions
-- [x] Invasive species warnings per region (10 regions, threat badges)
-- [x] Seasonal planting calendar per hardiness zone (14 zones × 12 months)
-- [x] EPA Level III authoritative region polygons with daily update pipeline
-- [x] Move to Cloudflare Pages + ridgetocoast.com domain
-- [x] Phase 2: Live data integrations — NWS frost risk, USGS streamflow, iNaturalist observations, location report pages
-- [ ] Phase 3: Open REST API — `/api/v1/ecoregion`, `/api/v1/calendar`, `/api/v1/plants` via Cloudflare Workers (see `workers/` and `api/openapi.yaml`)
-- [ ] Phase 4: Mobile PWA, watershed education module, custom org layers
+- [x] Ecological map: 10 regions, 76 cities, fall line, rivers, hardiness zones, detail pages
+- [x] Seasonal Intelligence Card: NWS frost, iNaturalist, USGS streamflow
+- [x] Cloudflare Pages + `ridgetocoast.com`; preprod/alpha environments; blue-green API deploys
+- [x] Workers API: `/v1/ecoregion`, `/v1/calendar`, `/v1/plants`, `/v1/gardens`
+- [x] Release gates: test-gated deploys, post-deploy smoke checks, config audit
+- [ ] Wire the frontend's ecoregion/calendar/plants to the Workers API (gardens is done)
+- [ ] Apply Free-plan edge security ([infra/terraform/waf.tf](infra/terraform/waf.tf)) and set the Terraform `infra` secrets
+- [ ] Mobile PWA polish, watershed education module, custom org layers
+
+---
+
+## License
+
+GPL-2.0. See [app/LICENSE](app/LICENSE).

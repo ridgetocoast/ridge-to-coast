@@ -8,6 +8,25 @@ __pycache__/
 test-results/
 playwright-report/
 
+# Cloudflare Wrangler & local dev secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+
 # Terraform local state (infra/terraform has its own .gitignore too)
 *.tfstate
 *.tfstate.*
+
+# OS metadata
+.DS_Store
+
+# Local agent instructions, tooling, plans, and internal research
+.agents/
+.claude/
+AGENTS.md
+CLAUDE.md
+app/CLAUDE.md
+docs/agents/
+plans/
+reports/
+research_notes/
