@@ -130,3 +130,31 @@ test('gardens: address falls back to "Address not listed" when no addr:* tags', 
     restore();
   }
 });
+
+test('gardens: outbound Overpass request uses 15s timeout and AbortSignal', async () => {
+  let seenInit = null;
+  const restore = mockFetch(async (_url, init) => {
+    seenInit = init;
+    return Response.json(FAKE_OVERPASS);
+  });
+  try {
+    await call();
+    assert.ok(seenInit, 'fetch init must be provided');
+    assert.match(seenInit.body, /\[timeout:15\]/);
+    assert.ok(seenInit.signal instanceof AbortSignal, 'fetch init.signal must be an AbortSignal');
+  } finally {
+    restore();
+  }
+});
+
+test('gardens: 502 when fetch rejects with TimeoutError', async () => {
+  const restore = mockFetch(async () => { throw new DOMException('timed out', 'TimeoutError'); });
+  try {
+    const r = await call();
+    assert.equal(r.status, 502);
+    const body = await r.json();
+    assert.match(body.error, /overpass/i);
+  } finally {
+    restore();
+  }
+});
