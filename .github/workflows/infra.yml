@@ -5,8 +5,9 @@ on:
     branches: [main]
     paths:
       - 'infra/terraform/**'
-  schedule:
-    - cron: '17 6 * * 1' # weekly Mon 06:17 UTC — drift gate + rotation apply
+  # Paused until post-gate Terraform bootstrap (re-enable once `infra` env secrets are set):
+  # schedule:
+  #   - cron: '17 6 * * 1' # weekly Mon 06:17 UTC — drift gate + rotation apply
   workflow_dispatch:
     inputs:
       action:
