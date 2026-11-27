@@ -40,8 +40,8 @@ check() {
 
   if [ "$status" = "403" ] && grep -qi "cloudflare\|challenge" /tmp/smoke-body 2>/dev/null; then
     echo "FAIL  ${path} — 403 Cloudflare challenge. The API hostname is behind"
-    echo "      bot protection; fetch() cannot solve a challenge. Add a WAF skip"
-    echo "      rule for this hostname (see infra/terraform/waf.tf)."
+    echo "      bot protection; fetch() cannot solve a challenge. Disable Bot Fight"
+    echo "      Mode (fight_mode = false) or check Security Level (see infra/terraform/waf.tf)."
     FAILED=1; return
   fi
 

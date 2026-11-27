@@ -1,78 +1,61 @@
-# WAF / bot-protection exemptions for the API hostnames.
+# Free-plan edge security for ridgetocoast.com:
+#   1. Pin Bot Fight Mode OFF (cannot be skipped per-host on Free; breaks fetch()/API).
+#   2. 1 Free-plan Rate Limiting Rule protecting the Workers API daily quota.
+#   3. 2 of 5 Free-plan Custom WAF Rules blocking scanner probes & bad HTTP methods.
 #
-# WHY THIS EXISTS
-# ---------------
-# Every hostname in the zone was answering 403 with `cf-mitigated: challenge`,
-# including api.ridgetocoast.com, while the Pages origin (ridgetocoast.pages.dev)
-# served 200. A managed challenge cannot be solved by fetch()/XHR, so any
-# browser call to the Workers API got an HTML challenge page instead of JSON —
-# which breaks the gardens layer, the only frontend feature wired to the API.
-#
-# The apex and www deliberately keep their protection: they are human-facing and
-# a challenge there is harmless. Only the API hostnames are exempted.
-#
-# IMPORTANT — THIS ZONE IS ON THE CLOUDFLARE FREE PLAN
-# ----------------------------------------------------
-# That constrains what this rule can do, and it may not address the live
-# outage at all. Read before assuming this file is the fix.
-#
-# What a `skip` rule CAN do here: skip managed rules, rate limiting, and the
-# legacy security products — most usefully `securityLevel`, which is what
-# issues a challenge when the zone's Security Level is raised (and challenges
-# every visitor when it is set to "I'm Under Attack"). Free includes 5 WAF
-# custom rules with the Skip action, so this rule fits.
-#
-# What it CANNOT do: exempt **Bot Fight Mode**, the free-plan toggle. Per
-# Cloudflare's docs, "You cannot bypass or skip Bot Fight Mode using WAF
-# custom rules or Page Rules" — it runs outside the Ruleset Engine, so no rule
-# reaches it. If Bot Fight Mode is the cause, the only fix is turning it off;
-# this file does nothing for that case.
-#
-# Super Bot Fight Mode (the http_request_sbfm phase) IS skippable, but it
-# requires Pro or above and does not exist on this zone — deliberately left
-# out of `phases` below rather than carried as a no-op.
-#
-# The cause has not been confirmed yet. Diagnostic and decision table:
-#   docs/runbooks — RB-01, Step 2
+# Cloudflare's Free CVE Managed Ruleset and always-on DDoS stay untouched and active.
 
-resource "cloudflare_ruleset" "api_skip_bot_protection" {
+resource "cloudflare_bot_management" "ridgetocoast" {
+  zone_id    = var.cloudflare_zone_id
+  fight_mode = false
+}
+
+resource "cloudflare_ruleset" "api_rate_limit" {
   zone_id     = var.cloudflare_zone_id
-  name        = "API bot-protection exemptions"
-  description = "Let programmatic clients reach the Workers API without a challenge."
+  name        = "API rate limit (Free plan)"
+  description = "Protect Workers 100k/day free quota from IP bursts without challenging fetch() or crawlers."
+  kind        = "zone"
+  phase       = "http_ratelimit"
+
+  rules = [
+    {
+      ref         = "rate_limit_api_hosts"
+      description = "Block abusive IP bursts against Workers API hostnames (>30 req / 10s)"
+      expression  = "(http.host in {\"api.ridgetocoast.com\" \"preprod.ridgetocoast.com\" \"alpha.ridgetocoast.com\"})"
+      action      = "block"
+      enabled     = true
+
+      ratelimit = {
+        characteristics     = ["cf.colo.id", "ip.src"]
+        period              = 10
+        requests_per_period = 30
+        mitigation_timeout  = 10
+      }
+    },
+  ]
+}
+
+resource "cloudflare_ruleset" "edge_method_and_scanner_guard" {
+  zone_id     = var.cloudflare_zone_id
+  name        = "Edge method and scanner guard (Free plan)"
+  description = "Block obvious scanner probes and disallowed HTTP methods while preserving CVE managed rules, Googlebot, and API fetch()."
   kind        = "zone"
   phase       = "http_request_firewall_custom"
 
   rules = [
     {
-      ref         = "skip_bot_protection_for_api_hosts"
-      description = "Skip challenge/WAF for the Workers API hostnames (fetch cannot solve a challenge)"
-      expression  = "(http.host in {\"api.ridgetocoast.com\" \"preprod.ridgetocoast.com\" \"alpha.ridgetocoast.com\"})"
-      action      = "skip"
+      ref         = "block_site_bad_methods_and_probes"
+      description = "Block non-GET/HEAD requests and PHP/WordPress/.env probes on static frontend"
+      expression  = "(http.host in {\"ridgetocoast.com\" \"www.ridgetocoast.com\"} and (not http.request.method in {\"GET\" \"HEAD\"} or http.request.uri.path contains \".php\" or http.request.uri.path contains \"/.env\" or http.request.uri.path contains \"wp-admin\" or http.request.uri.path contains \"wp-login\"))"
+      action      = "block"
       enabled     = true
-
-      action_parameters = {
-        # Managed rulesets and rate limiting. http_request_sbfm is omitted on
-        # purpose: Super Bot Fight Mode is Pro-and-above and absent here.
-        phases = [
-          "http_request_firewall_managed",
-          "http_ratelimit",
-        ]
-        # Legacy security products. `securityLevel` is the one that issues the
-        # challenge when the zone's Security Level is medium/high.
-        products = [
-          "waf",
-          "securityLevel",
-          "uaBlock",
-          "bic",
-          "hot",
-          "zoneLockdown",
-          "rateLimit",
-        ]
-      }
-
-      logging = {
-        enabled = true
-      }
+    },
+    {
+      ref         = "block_api_invalid_methods"
+      description = "Allow only GET/OPTIONS/HEAD on Workers API, plus POST on /v1/subscribe"
+      expression  = "(http.host in {\"api.ridgetocoast.com\" \"preprod.ridgetocoast.com\" \"alpha.ridgetocoast.com\"} and not http.request.method in {\"GET\" \"OPTIONS\" \"HEAD\"} and not (http.request.method eq \"POST\" and starts_with(http.request.uri.path, \"/v1/subscribe\")))"
+      action      = "block"
+      enabled     = true
     },
   ]
 }

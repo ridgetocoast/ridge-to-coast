@@ -21,7 +21,12 @@ routing/DNS/TLS/config/tokens only.
 
 Consequences: the drift gate has never actually run, so nothing in this
 directory is known to match live Cloudflare config. In particular `waf.tf`
-(the bot-protection exemption for the API hostnames) exists only as code.
+(Free-plan edge security: pins Bot Fight Mode off with `fight_mode = false`,
+adds 1 Free-plan API rate-limiting rule at 30 req/10s, and adds 2 Free-plan
+method/scanner guard rules while leaving Cloudflare's Free CVE Managed Ruleset
+active) exists only as code. Note: if the rate-limiting rule is also added
+manually in the dashboard before first apply, remove or import the duplicate
+prior to `terraform apply`.
 
 `.github/workflows/infra.yml` now fails with an explicit message naming the
 missing secrets rather than the opaque backend error, so the distinction
@@ -34,7 +39,8 @@ Three credentials are created **by hand, once**, and rotated manually ~annually
 (outside the automated 90-day token cycle — they are the keys that make keys):
 
 1. **CF bootstrap token** — Account *API Tokens:Edit* + Edit scope of every
-   TF-managed resource (DNS, Pages, Workers, R2, Account DNS Settings).
+   TF-managed resource (DNS, Pages, Workers, R2, Account DNS Settings,
+   *Bot Management:Edit*, *Zone WAF:Edit*).
 2. **GitHub PAT/App** — repo Administration RW + Actions Secrets RW + Environments RW.
 3. **R2 S3 access key/secret** — for the state backend.
 
