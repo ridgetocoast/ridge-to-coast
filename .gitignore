@@ -1,0 +1,32 @@
+# Python test environment for the Playwright e2e suite.
+# Created with: uv venv .venv --python 3.12
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Playwright artifacts
+test-results/
+playwright-report/
+
+# Cloudflare Wrangler & local dev secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Terraform local state (infra/terraform has its own .gitignore too)
+*.tfstate
+*.tfstate.*
+
+# OS metadata
+.DS_Store
+
+# Local agent instructions, tooling, plans, and internal research
+.agents/
+.claude/
+AGENTS.md
+CLAUDE.md
+app/CLAUDE.md
+docs/agents/
+plans/
+reports/
+research_notes/

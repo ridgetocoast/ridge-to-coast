@@ -9,6 +9,8 @@ const CACHE_HEADERS = {
 // with a bare 406 (verified against the live API) — it requires a
 // descriptive identifier per its usage policy.
 const OVERPASS_USER_AGENT = 'ridgetocoast.com gardens-layer/1.0 (+https://ridgetocoast.com)';
+// Must finish inside scripts/smoke-api.sh's 25s curl window so Overpass stalls return clean HTTP 502.
+const OVERPASS_TIMEOUT_MS = 15000;
 
 function buildGardenQuery() {
   const bbox = [
@@ -18,7 +20,7 @@ function buildGardenQuery() {
     core.BBOX_EAST.toFixed(4),
   ].join(',');
   return (
-    '[out:json][timeout:25];' +
+    '[out:json][timeout:15];' +
     '(' +
       `node["leisure"="garden"](${bbox});` +
       `way["landuse"="allotments"](${bbox});` +
@@ -77,6 +79,7 @@ async function fetchAndNormalize() {
       'User-Agent': OVERPASS_USER_AGENT,
     },
     body: buildGardenQuery(),
+    signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
   });
   if (!upstream.ok) {
     throw new Error('Overpass HTTP ' + upstream.status);
