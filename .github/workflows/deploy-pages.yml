@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,8 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # wrangler pages deploy ignores wrangler.toml without pages_build_output_dir, so pass the non-secret account ID explicitly.
+          accountId: c378aeb8ad614074b3a5e541a4788993
           command: pages deploy app --project-name=ridgetocoast --branch=main
 
       - name: Smoke test the deployed frontend
